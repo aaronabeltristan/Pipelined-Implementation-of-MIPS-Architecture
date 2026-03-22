@@ -1,15 +1,24 @@
 module mips_datapath (
     input clk,
-    input rst
+    input rst,
+    
+    // ==================== IF Stage Inputs/Outputs ====================
+    input [31:0] instruction,           // From instruction memory
+    output [31:0] pc,                   // To instruction memory
+    
+    // ==================== MEM Stage Inputs/Outputs ====================
+    input [31:0] mem_read_data,         // From data memory
+    output [31:0] mem_addr,             // To data memory (ALU result)
+    output [31:0] mem_write_data,       // To data memory
+    output mem_read,                    // To data memory
+    output mem_write                    // To data memory
 );
 
     // ==================== Wire Declarations ====================
     
     // IF Stage Signals
-    wire [31:0] pc;
     wire [31:0] next_pc;
     wire [31:0] pc_plus_4;
-    wire [31:0] instruction;
     wire pc_write;
     
     // IF/ID Buffer Signals
@@ -79,9 +88,6 @@ module mips_datapath (
     wire ex_mem_reg_write;
     wire ex_mem_mem_to_reg;
     
-    // MEM Stage Signals
-    wire [31:0] mem_read_data;
-    
     // MEM/WB Buffer Signals
     wire [31:0] mem_wb_alu_result;
     wire [31:0] mem_wb_mem_read_data;
@@ -108,12 +114,6 @@ module mips_datapath (
         .a(pc),
         .b(32'd4),
         .sum(pc_plus_4)
-    );
-    
-    // Instruction Memory
-    instruction_memory instr_mem (
-        .addr(pc),
-        .instruction(instruction)
     );
     
     // IF/ID Pipeline Buffer
@@ -154,19 +154,6 @@ module mips_datapath (
         .in(immediate),
         .out(sign_extended_immediate)
     );
-    
-    // Main Control Unit (to be instantiated)
-    // mips_control_unit main_control (
-    //     .opcode(opcode),
-    //     .ALUOp(ALUOp),
-    //     .alu_src(alu_src),
-    //     .reg_write(reg_write_id),
-    //     .mem_read(mem_read_id),
-    //     .mem_write(mem_write_id),
-    //     .mem_to_reg(mem_to_reg_id),
-    //     .branch(branch),
-    //     .jump(jump)
-    // );
     
     // ID/EX Pipeline Buffer
     ID_EX id_ex_buffer (
@@ -295,16 +282,11 @@ module mips_datapath (
     
     // ==================== Memory (MEM) Stage ====================
     
-    // Data Memory
-    data_memory data_mem (
-        .clk(clk),
-        .rst(rst),
-        .mem_write(ex_mem_mem_write),
-        .mem_read(ex_mem_mem_read),
-        .addr(ex_mem_alu_result),
-        .write_data(ex_mem_write_data),
-        .read_data(mem_read_data)
-    );
+    // Memory control and address outputs
+    assign mem_addr = ex_mem_alu_result;        // Address for data memory
+    assign mem_write_data = ex_mem_write_data;  // Data to write to memory
+    assign mem_read = ex_mem_mem_read;          // Read enable
+    assign mem_write = ex_mem_mem_write;        // Write enable
     
     // MEM/WB Pipeline Buffer
     MEM_WB mem_wb_buffer (
