@@ -13,8 +13,15 @@ module register_file (
     integer i;
     
     // Read ports (combinational)
-    assign read_data1 = registers[read_reg1];
-    assign read_data2 = registers[read_reg2];
+    // Forwarding logic for read_data1  
+    assign read_data1 = (reg_write && write_reg != 0 && write_reg == read_reg1) 
+                    ? write_data 
+                    : registers[read_reg1];
+
+    // Forwarding logic for read_data2
+    assign read_data2 = (reg_write && write_reg != 0 && write_reg == read_reg2) 
+                    ? write_data 
+                    : registers[read_reg2];
 
     // Write port (synchronous)
     always @(posedge clk or posedge rst) begin
