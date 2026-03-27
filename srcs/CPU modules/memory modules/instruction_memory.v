@@ -3,8 +3,14 @@ module instruction_memory (
     output reg [31:0] instruction
 );
     reg [31:0] instruction_mem [0:255]; // 256 instructions (1KB)
-    
+    integer i;
+
     initial begin
+        // 1. Initialize all memory locations to 0 (NOPs)
+        for (i = 0; i < 256; i = i + 1) begin
+            instruction_mem[i] = 32'h00000000;
+        end
+
         instruction_mem[0] = 32'h20160100; // addi $s6, $zero, 256
         instruction_mem[1] = 32'h20100005; // addi $s0, $zero, 5
         instruction_mem[2] = 32'hAED00000; // sw $s0, 0($s6)
@@ -66,8 +72,10 @@ module instruction_memory (
         instruction_mem[58] = 32'hAC0803FC; // sw   $t0 3FC($zero)
     end
 
+    // Word-aligned access: MIPS uses byte addresses, so we divide by 4 
+    // by using bits [9:2] to index our 32-bit word array.
     always @(*) begin
-        instruction = instruction_mem[address[9:2]]; // Word-aligned access
+        instruction = instruction_mem[address[9:2]]; 
     end
 
 endmodule

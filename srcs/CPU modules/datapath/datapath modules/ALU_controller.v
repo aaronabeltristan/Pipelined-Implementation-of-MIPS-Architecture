@@ -15,6 +15,8 @@ module ALU_controller (
                     6'b100100: ALU_control = 4'b0000; // AND
                     6'b100101: ALU_control = 4'b0001; // OR
                     6'b101010: ALU_control = 4'b0111; // SLT
+                    6'b000000: ALU_control = 4'b1010; // SLL
+                    6'b000010: ALU_control = 4'b1011; // SRL    
                     default:   ALU_control = 4'bxxxx; // undefined for invalid funct
                 endcase
             end

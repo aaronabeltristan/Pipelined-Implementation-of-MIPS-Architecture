@@ -1,31 +1,81 @@
 module forwarding_unit (
-    input cu_mem_reg_write,
-    input cu_wb_reg_write,
-    input [4:0] ex_mem_write_reg,
-    input [4:0] mem_wb_write_reg,
-    input [4:0] id_ex_rs,
-    input [4:0] id_ex_rt,
-    output reg [1:0] forward_a,
-    output reg [1:0] forward_b
+    // ID Stage Inputs (for Branch Hazards)
+    input [4:0] id_rs,
+    input [4:0] id_rt,
+    
+    // EX Stage Inputs (for ALU Hazards)
+    input [4:0] ex_rs,
+    input [4:0] ex_rt,
+
+    // MEM Stage Inputs
+    input [4:0] M_write_reg,
+    input M_reg_write,
+
+    // WB Stage Inputs
+    input [4:0] W_write_reg,
+    input W_reg_write,
+
+    // Outputs
+    output reg [1:0] E_forward_a,   
+    output reg [1:0] E_forward_b,    
+    output reg [1:0] D_forward_a, 
+    output reg [1:0] D_forward_b  
 );
 
     always @(*) begin
-        // Default forwarding is no forwarding
-        forward_a = 2'b00;
-        forward_b = 2'b00;
+        // --- EX Stage: Forward A (ALU Input A) ---
+        /*
+        If memory-stage reg_write is high, memory-stage write register is not $zero,
+        and memory-stage write register is equal to the source register in execute stage.
+        The result currently in the MEM stage is forwarded to the ALU input.
+        */
+        if (M_reg_write && (M_write_reg != 5'd0) && (M_write_reg == ex_rs))
+            E_forward_a = 2'b10;
+        /*
+        If writeback-stage reg_write is high, writeback-stage write register is not $zero,
+        and writeback-stage write register is equal to the source register in execute stage.
+        The result currently being written back is forwarded to the ALU input.
+        */
+        else if (W_reg_write && (W_write_reg != 5'd0) && (W_write_reg == ex_rs))
+            E_forward_a = 2'b01;
+        else 
+            E_forward_a = 2'b00;
 
-        if (cu_mem_reg_write && (ex_mem_write_reg != 0) && (ex_mem_write_reg == id_ex_rs)) begin
-            forward_a = 2'b10; // Forward from EX/MEM
-        end else if (cu_wb_reg_write && (mem_wb_write_reg != 0) && (mem_wb_write_reg == id_ex_rs)) begin
-            forward_a = 2'b01; // Forward from MEM/WB
-        end
+        // --- EX Stage: Forward B (ALU Input B) ---
+        /*
+        Same logic as Forward A, but checking the second source register (rt) 
+        used by the ALU in the execute stage.
+        */
+        if (M_reg_write && (M_write_reg != 5'd0) && (M_write_reg == ex_rt))
+            E_forward_b = 2'b10;
+        else if (W_reg_write && (W_write_reg != 5'd0) && (W_write_reg == ex_rt))
+            E_forward_b = 2'b01;
+        else 
+            E_forward_b = 2'b00;
 
-        if (cu_mem_reg_write && (ex_mem_write_reg != 0) && (ex_mem_write_reg == id_ex_rt)) begin
-            forward_b = 2'b10; // Forward from EX/MEM
-        end else if (cu_wb_reg_write && (mem_wb_write_reg != 0) && (mem_wb_write_reg == id_ex_rt)) begin
-            forward_b = 2'b01; // Forward from MEM/WB
-        end
+        // --- ID Stage: Forward A (Branch Comparator / JR) ---
+        /*
+        If an instruction in the MEM stage is writing to a register needed 
+        by a branch or jump-register instruction in the Decode stage, 
+        we forward the value to resolve the control flow early.
+        */
+        if (M_reg_write && (M_write_reg != 5'd0) && (M_write_reg == id_rs))
+            D_forward_a = 2'b10;
+        else if (W_reg_write && (W_write_reg != 5'd0) && (W_write_reg == id_rs))
+            D_forward_a = 2'b01;
+        else 
+            D_forward_a = 2'b00;
 
+        // --- ID Stage: Forward B (Branch Comparator) ---
+        /*
+        Same logic as ID Forward A, checking if the second register in a 
+        branch comparison (rt) needs to be forwarded from MEM or WB stages.
+        */
+        if (M_reg_write && (M_write_reg != 5'd0) && (M_write_reg == id_rt))
+            D_forward_b = 2'b10;
+        else if (W_reg_write && (W_write_reg != 5'd0) && (W_write_reg == id_rt))
+            D_forward_b = 2'b01;
+        else 
+            D_forward_b = 2'b00;
     end
-    
 endmodule
