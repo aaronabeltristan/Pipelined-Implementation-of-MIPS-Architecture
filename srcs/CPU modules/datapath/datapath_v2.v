@@ -74,11 +74,6 @@ module datapath_v2 (
     wire jr_taken;
     wire F_stall;
 
-    // either branch not equal or equal
-    assign branch_taken = ((cu_in_branch & is_zero) || (cu_in_branchne & ~is_zero)) && D_stall;
-    assign jump_taken = cu_in_jump && D_stall;
-    assign jr_taken_safe = jr_taken && D_stall;
-
     // IF-ID Wires Connections
     wire D_stall;
     wire D_flush;
@@ -111,6 +106,9 @@ module datapath_v2 (
     wire [3:0] alu_control;
     
     // flushes when doing jump, jr, or branch
+    assign branch_taken = ((cu_in_branch & is_zero) || (cu_in_branchne & ~is_zero)) && D_stall;
+    assign jump_taken = cu_in_jump && D_stall;
+    assign jr_taken_safe = jr_taken && D_stall;
     assign D_flush = branch_taken || jump_taken || jr_taken_safe;
     
     // ID-EX Wire Connections
@@ -474,4 +472,18 @@ module datapath_v2 (
         .id_ex_bubble(id_ex_bubble)  // Maps to ID/EX clear/bubble
     );
 
+    reg [31:0] instruction_count;
+
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            instruction_count <= 0;
+        end else begin
+            // We count an instruction as "done" when it is in the MEM/WB register
+            // and it isn't a "bubble" (NOP) inserted by the Hazard Unit.
+            // Also check if it's an instruction that actually does something.
+            if (W_reg_write || M_mem_write || jump_taken || branch_taken) begin
+                instruction_count <= instruction_count + 1;
+            end
+        end
+    end
 endmodule
