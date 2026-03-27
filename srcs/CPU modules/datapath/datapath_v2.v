@@ -35,10 +35,10 @@ module datapath_v2 (
     input wire cu_in_reg_write,
     input wire cu_in_mem_write,
     input wire cu_in_mem_read,
-    input wire cu_in_alu_src,
     input wire cu_in_branch,
     input wire cu_in_branchne,
     input wire cu_in_jump,
+    input wire [1:0] cu_in_alu_src,
     input wire [1:0] cu_in_reg_dst,
     input wire [1:0] cu_in_mem_to_reg,
     input wire [2:0] cu_in_alu_op,
@@ -80,6 +80,8 @@ module datapath_v2 (
     wire [31:0] D_pc_plus4;
     wire [31:0] D_instruction;
     wire [31:0] D_signedimm;
+    wire [31:0] D_zeroimm;
+    wire [31:0] D_upperimm;
     wire [25:0] D_addr26;
     wire [15:0] D_imm16;
     wire [4:0] D_shamt;
@@ -112,13 +114,15 @@ module datapath_v2 (
     assign D_flush = branch_taken || jump_taken || jr_taken_safe;
     
     // ID-EX Wire Connections
-    wire E_alu_src;
     wire E_mem_read;
     wire E_mem_write;
+    wire [1:0] E_alu_src;
     wire [1:0] E_mem_to_reg;
     wire [3:0] E_alu_control;
     wire [31:0] E_src_a, E_src_b;
     wire [31:0] E_signedimm;
+    wire [31:0] E_zeroimm;
+    wire [31:0] E_upperimm;
     wire [4:0] E_shamt;
     wire [31:0] E_pc_plus4;
     wire [4:0] E_rs, E_rt, E_rd;
@@ -266,6 +270,18 @@ module datapath_v2 (
         .output_data(D_signedimm)
     );
 
+    // Zero Extender Unit for Immediate 16
+    zero_extender zero_extend (
+        .input_data(D_imm16),
+        .output_data(D_zeroimm)
+    );
+
+    // Upper Immediate for Load Upper Immediate 16
+    upper_immediate upper_imm (
+        .input_data(D_imm16),
+        .output_data(D_upperimm)
+    );
+
     // Jump Target Address Generator
     assign pc_upper4 = D_pc_plus4[31:28];
 
@@ -311,7 +327,9 @@ module datapath_v2 (
         // 5 datapath inputs from decode stage
         .id_data1(D_src_a),
         .id_data2(D_src_b),
-        .id_immediate(D_signedimm),
+        .id_signed_imm(D_signedimm),
+        .id_zero_imm(D_zeroimm),
+        .id_upper_imm(D_upperimm),
         .id_shamt(D_shamt),
         .id_pc_plus4(D_pc_plus4),
         .id_rs(D_rs),
@@ -332,7 +350,9 @@ module datapath_v2 (
         // 5 datapath outputs to execute stage
         .ex_data1(E_src_a),
         .ex_data2(E_src_b),
-        .ex_immediate(E_signedimm),
+        .ex_signed_imm(E_signedimm),
+        .ex_zero_imm(E_zeroimm),
+        .ex_upper_imm(E_upperimm),
         .ex_shamt(E_shamt),
         .ex_pc_plus4(E_pc_plus4),
         .ex_rs(E_rs),
@@ -360,10 +380,12 @@ module datapath_v2 (
     );
 
     // ALU Source B Mux Select
-    mux2 #(.WIDTH(32)) alu_src_b_mux (
+    mux4 #(.WIDTH(32)) alu_src_b_mux (
         .sel(E_alu_src),
         .in0(fwd_ex_src_b),
         .in1(E_signedimm),
+        .in2(E_zeroimm),
+        .in3(E_upperimm),
         .out(alu_src_b)
     );
 

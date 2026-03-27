@@ -15,10 +15,11 @@ module MIPS_CPU (
 );
 
     // Control Wires
-    wire reg_write, mem_write, mem_read, alu_src;
+    wire reg_write, mem_write, mem_read;
     wire branch, branchne, jump;
     wire [1:0] reg_dst;
     wire [1:0] mem_to_reg;
+    wire [1:0] alu_src;
     wire [2:0] alu_op;
     
     // Feedback Wires from Datapath to Control

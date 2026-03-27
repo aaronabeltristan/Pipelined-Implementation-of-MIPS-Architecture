@@ -6,7 +6,7 @@
         output reg mem_write,
         output reg mem_read,
         output reg [1:0] reg_dst,    // 2-bit for $rt, $rd, or $31
-        output reg alu_src,
+        output reg [1:0] alu_src,
         output reg branch,
         output reg branchne,
         output reg jump,
@@ -20,7 +20,7 @@
             mem_write  = 0; 
             mem_read   = 0;
             reg_dst    = 2'b00; 
-            alu_src    = 0; 
+            alu_src    = 2'b00; 
             branch     = 0;
             branchne   = 0; 
             jump       = 0; 
@@ -43,14 +43,14 @@
                 6'b100011: begin // lw
                     reg_write  = 1;
                     mem_read   = 1;
-                    alu_src    = 1;
+                    alu_src    = 2'b01;
                     mem_to_reg = 2'b01; // Select data from Memory
                     alu_op     = 3'b000; // Addition
                 end
 
                 6'b101011: begin // sw
                     mem_write  = 1;
-                    alu_src    = 1;
+                    alu_src    = 2'b01;
                     alu_op     = 3'b000; // Addition
                 end
 
@@ -77,14 +77,20 @@
 
                 6'b001000: begin // addi
                     reg_write  = 1;
-                    alu_src    = 1;
+                    alu_src    = 2'b01;
                     alu_op     = 3'b000; // Addition
                 end
                 
                 6'b001101: begin // ori
                     reg_write  = 1;
-                    alu_src    = 1;
-                    alu_op     = 3'b011; // OR mode (assuming 011 in your ALU controller)
+                    alu_src    = 2'b10;
+                    alu_op     = 3'b100; // OR mode 
+                end
+
+                6'b001100: begin // andi
+                    reg_write  = 1;
+                    alu_src    = 2'b10;
+                    alu_op     = 3'b011; // AND mode
                 end
 
                 default: ; // Defaults handled above
