@@ -168,7 +168,7 @@ module datapath_v2 (
 
     // JR MUX
     mux2 #(.WIDTH(32)) jr_mux (
-        .sel(jr_taken),
+        .sel(jr_taken_safe),
         .in0(jump_mux_out),
         .in1(D_src_a), // Read Data from register 31 $ra
         .out(next_pc_addr)
