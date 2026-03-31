@@ -2,6 +2,15 @@ module R_TYPE_Controller (
     input      [2:0] ALUOp,    // from main control
     input      [5:0] Funct,    // funct field from IR
     output reg [3:0] alu_ctrl, // ALU Input Lines
+    output reg       mul,
+    output reg       div,
+    output reg       is_signed,
+    output reg       mflo,
+    output reg       mfhi,
+    output reg       mtlo,
+    output reg       mthi,
+    output reg       hi_write,
+    output reg       lo_write,
     output reg       JR_taken  // Signal to the JR Mux
 );
     
@@ -22,22 +31,21 @@ module R_TYPE_Controller (
     parameter I_TYPE_OR     = OR;
     parameter I_TYPE_BRANCH = SUB; // Branches use subtraction for comparison
 
-    // Fixed missing reg declarations that were causing errors
-    /* reg HI_Or_LO;
-    reg signed_mode;
-    reg MUL;
-    reg DIV;
-    */
+    // MDU Control Signals
 
     always @(*) begin
         // Default values to prevent latches
         alu_ctrl = 4'b0000;
         JR_taken = 1'b0;
-        /*
-        signed_mode = 1'b0;
-        MUL         = 1'b0;
-        DIV         = 1'b0;
-        */
+        mul       = 1'b0;
+        div       = 1'b0;
+        is_signed = 1'b0;
+        mflo      = 1'b0;
+        mfhi      = 1'b0;
+        mtlo      = 1'b0;
+        mthi      = 1'b0;
+        hi_write  = 1'b0;
+        lo_write  = 1'b0;
 
         case (ALUOp) 
             3'b000: alu_ctrl = I_TYPE_ADD;         // LW, SW, ADDI, ADDIU
@@ -57,10 +65,41 @@ module R_TYPE_Controller (
                     6'b00_0010: alu_ctrl = SRL;    // SRL
                     6'b00_1000: JR_taken = 1'b1;   // JR (Jump Register)
                     
-                    /* Commented out Multiplication/Division
-                    6'b01_1000: MUL = 1'b1;        // MULT
-                    6'b01_1010: DIV = 1'b1;        // DIV
-                    */
+                    
+                    6'b01_1000: begin // MULT
+                        mul = 1'b1;
+                        is_signed = 1'b1;   
+                        hi_write = 1'b1;
+                        lo_write = 1'b1; 
+                    end
+                    6'b01_1001: begin // MULTU
+                        mul = 1'b1;
+                        is_signed = 1'b0; 
+                        hi_write = 1'b1;
+                        lo_write = 1'b1;   
+                    end
+                    6'b01_1010: begin // DIV
+                        div = 1'b1;
+                        is_signed = 1'b1;   
+                        hi_write = 1'b1;
+                        lo_write = 1'b1;     
+                    end
+                    6'b01_1011: begin // DIVU
+                        div = 1'b1;
+                        is_signed = 1'b0;    
+                        hi_write = 1'b1;
+                        lo_write = 1'b1;
+                    end
+                    6'b01_0000: mfhi = 1'b1; // MFHI
+                    6'b01_0001: begin        // MTHI
+                        mthi = 1'b1; 
+                        hi_write = 1'b1;
+                    end
+                    6'b01_0010: mflo = 1'b1; // MFLO
+                    6'b01_0011: begin        // MTLO
+                        mtlo = 1'b1; 
+                        lo_write = 1'b1;
+                    end
                     default:    alu_ctrl = 4'b0000;
                 endcase
             end

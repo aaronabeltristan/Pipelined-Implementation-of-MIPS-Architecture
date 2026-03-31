@@ -1,5 +1,6 @@
 module multiplier(
     input clk,
+    input rst,          // Added rst for safety
     input start,
     input is_signed,
     input [31:0] multiplicand,
@@ -8,27 +9,45 @@ module multiplier(
     output reg [63:0] product
 );
     
-    // Remember to add 'signed' here so the Booth encoders do signed math!
     reg signed [32:0] MD_reg; 
     reg        [32:0] MR_reg;
     
-    wire signed [63:0] raw_pp [0:16]; // Changed to 16 to hold exactly 17 rows (0 to 16)
-    
+    // --- FIXED BUSY LOGIC ---
+    reg state; 
+    // State 0: Idle
+    // State 1: Operands latched, Tree calculating, done
+
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            state <= 1'b0;
+            product <= 64'd0;
+        end else begin
+            case (state)
+                1'b0: if (start) state <= 1'b1; // Move to calc
+                1'b1: state <= 1'b0;            // Done in one cycle
+                default: state <= 1'b0;
+            endcase
+        end
+    end
+
+    // Busy is high as long as we are not in Idle
+    assign busy = (start || state == 1'b1);
+
+    // --- OPERAND LATCHING ---
+    // Only latch when we FIRST see start and are not already busy
     always @(posedge clk) begin
-        if (start) begin
+        if (start && state == 2'b00) begin
             if (is_signed) begin
                 MD_reg <= {multiplicand[31], multiplicand};
                 MR_reg <= {multiplier[31], multiplier};
-            end
-            else begin
+            end else begin
                 MD_reg <= {1'b0, multiplicand};
                 MR_reg <= {1'b0, multiplier};
-            end    
+            end   
         end
     end
     
-    assign busy = start;
-    
+    wire signed [63:0] raw_pp [0:16]; // Changed to 16 to hold exactly 17 rows (0 to 16)
     // Manual Window Mapping
     booth_encoder_radix4 M0  (MD_reg, {MR_reg[1],  MR_reg[0],  1'b0},       raw_pp[0]);
     booth_encoder_radix4 M1  (MD_reg, {MR_reg[3],  MR_reg[2],  MR_reg[1]},  raw_pp[1]);
@@ -109,8 +128,11 @@ module multiplier(
     wire [63:0] final_carry;
     compressor_3to2 stg6_C0 (s5_pp[0], s5_pp[1], s5_pp[2], final_sum, final_carry);
 
+    // --- PRODUCT REGISTRATION ---
     always @(posedge clk) begin
-        // Adding the final two rows together to get the 64-bit product
-        product <= final_sum + final_carry; 
-    end
+        // The product is ready when moving from state 1 to state 2
+        if (state == 1'b1) begin
+            product <= final_sum + final_carry; 
+        end
+        end
 endmodule

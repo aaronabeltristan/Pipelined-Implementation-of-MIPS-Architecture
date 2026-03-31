@@ -29,15 +29,35 @@
 
             case (opcode)
                 6'b000000: begin // R-type
-                    // Specific check for JR (funct 0x08)
-                    if (funct == 6'b001000) begin
-                        reg_write = 0; // JR doesn't write to registers
-                        jump      = 0; // datapath uses jr_taken from R-Type controller
-                    end else begin
-                        reg_write  = 1;
-                        reg_dst    = 2'b01; // Write to $rd
-                        alu_op     = 3'b010; // R-type ALU mode
-                    end
+                    alu_op = 3'b010; // Tell R-Type Controller to decode Funct
+                    
+                    case (funct)
+                        // 1. Instructions that DON'T write to Register File ($rd)
+                        6'b001000, // JR
+                        6'b011000, // MULT
+                        6'b011001, // MULTU
+                        6'b011010, // DIV
+                        6'b011011, // DIVU
+                        6'b010001, // MTHI
+                        6'b010011: begin // MTLO
+                            reg_write = 0;
+                        end
+
+                        // 2. Instructions that write HI/LO to Register File
+                        6'b010000, // MFHI
+                        6'b010010: begin // MFLO
+                            reg_write  = 1;
+                            reg_dst    = 2'b01; // Write to $rd
+                            mem_to_reg = 2'b11; // Select W_hi_lo (in3) in your mux
+                        end
+
+                        // 3. Standard R-types (ADD, SUB, AND, OR, SLT, etc.)
+                        default: begin
+                            reg_write  = 1;
+                            reg_dst    = 2'b01; // Write to $rd
+                            mem_to_reg = 2'b00; // Select ALU Result (in0)
+                        end
+                    endcase
                 end
 
                 6'b100011: begin // lw
@@ -91,6 +111,12 @@
                     reg_write  = 1;
                     alu_src    = 2'b10;
                     alu_op     = 3'b011; // AND mode
+                end
+
+                6'b001111: begin // lui
+                    alu_src    = 2'b11;
+                    reg_write  = 1;
+                    alu_op     = 3'b000;
                 end
 
                 default: ; // Defaults handled above

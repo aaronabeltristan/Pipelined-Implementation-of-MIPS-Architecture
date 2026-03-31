@@ -48,122 +48,39 @@ module instruction_memory (
     integer i;
 
     initial begin
-        for (i = 0; i < 256; i = i + 1)
-            instruction_mem[i] = 32'h00000000; // NOP
-        instruction_mem[0] = 32'h2010_0005;
-        instruction_mem[1] = 32'h2011_000A;
-        instruction_mem[2] = 32'h3612_0035; // ori  $s2, $s0, 0x35
-        instruction_mem[3] = 32'h0211_9825;
+        // Clear memory
+        for (i = 0; i < 256; i = i + 1) instruction_mem[i] = 32'h00000000;
+    
+        // --- LOAD HIGH NUMBERS ---
+        // $s0 = 0x7FFFFFFF (Large positive signed)
+        instruction_mem[0] = 32'h3C107FFF; // lui  $s0, 0x7FFF
+        instruction_mem[1] = 32'h3610FFFF; // ori  $s0, $s0, 0xFFFF
+        
+        // $s1 = 0x0000000A (Multiplier = 10)
+        instruction_mem[2] = 32'h2011000A; // addi $s1, $zero, 10
+    
+        // --- THE "HIGH" MULTIPLICATION ---
+        // 0x7FFFFFFF * 10 = 0x4_FFFF_FFF6
+        // HI should become 0x00000004
+        // LO should become 0xFFFFFFF6
+        instruction_mem[3] = 32'h0211001A; // div $s0, $s1 
+        
+        // --- MOVE AND TEST ---
+        // These will test your D-stage forwarding of the large values
+        instruction_mem[4] = 32'h00004012; // mflo $t0 (Expect 0xFFFFFFF6)
+        instruction_mem[5] = 32'h00004810; // mfhi $t1 (Expect 0x00000004)
 
-        /*
-        // ── Array Initialization ─────────────────────────────────────────
-        // Values: {5, 3, 2, 9, 5, 15, 8, 4, 6, 1}
-        instruction_mem[0]  = 32'h20160100; // addi $s6, $zero, 256  (base = 0x100)
-        instruction_mem[1]  = 32'h20100005; // addi $s0, $zero, 5
-        instruction_mem[2]  = 32'hAED00000; // sw   $s0, 0($s6)
-        instruction_mem[3]  = 32'h20100003; // addi $s0, $zero, 3
-        instruction_mem[4]  = 32'hAED00004; // sw   $s0, 4($s6)
-        instruction_mem[5]  = 32'h20100002; // addi $s0, $zero, 2
-        instruction_mem[6]  = 32'hAED00008; // sw   $s0, 8($s6)
-        instruction_mem[7]  = 32'h20100009; // addi $s0, $zero, 9
-        instruction_mem[8]  = 32'hAED0000C; // sw   $s0, 12($s6)
-        instruction_mem[9]  = 32'h20100005; // addi $s0, $zero, 5
-        instruction_mem[10] = 32'hAED00010; // sw   $s0, 16($s6)
-        instruction_mem[11] = 32'h2010000F; // addi $s0, $zero, 15
-        instruction_mem[12] = 32'hAED00014; // sw   $s0, 20($s6)
-        instruction_mem[13] = 32'h20100008; // addi $s0, $zero, 8
-        instruction_mem[14] = 32'hAED00018; // sw   $s0, 24($s6)
-        instruction_mem[15] = 32'h20100004; // addi $s0, $zero, 4
-        instruction_mem[16] = 32'hAED0001C; // sw   $s0, 28($s6)
-        instruction_mem[17] = 32'h20100006; // addi $s0, $zero, 6
-        instruction_mem[18] = 32'hAED00020; // sw   $s0, 32($s6)
-        instruction_mem[19] = 32'h20100001; // addi $s0, $zero, 1
-        instruction_mem[20] = 32'hAED00024; // sw   $s0, 36($s6)
-
-        // ── Algorithm Setup ──────────────────────────────────────────────
-        instruction_mem[21] = 32'h200D000A; // addi $t5, $zero, 10   (n = 10)
-        instruction_mem[22] = 32'h20080000; // addi $t0, $zero, 0    (i = 0)
-
-        // ── Outer Loop (23) ──────────────────────────────────────────────
-        instruction_mem[23] = 32'h21AEFFFF; // addi $t6, $t5, -1     (t6 = n-1)
-        instruction_mem[24] = 32'h010E482A; // slt  $t1, $t0, $t6    (t1 = i < n-1)
-        instruction_mem[25] = 32'h11200019; // beq  $t1, $zero, +25  -> exit [51]
-
-        // ── Set min_idx = i, j = i+1 (26–27) ────────────────────────────
-        instruction_mem[26] = 32'h01005020; // add  $t2, $t0, $zero  (min_idx = i)
-        instruction_mem[27] = 32'h21090001; // addi $t1, $t0, 1      (j = i+1)
-
-        // ── Inner Loop (28) ──────────────────────────────────────────────
-        instruction_mem[28] = 32'h012D582A; // slt  $t3, $t1, $t5    (t3 = j < n)
-        instruction_mem[29] = 32'h1160000B; // beq  $t3, $zero, +11  -> do_swap [41]
-
-        // load arr[j]
-        instruction_mem[30] = 32'h00095880; // sll  $t3, $t1, 2      (t3 = j*4)
-        instruction_mem[31] = 32'h02CB5820; // add  $t3, $s6, $t3    (t3 = base+j*4)
-        instruction_mem[32] = 32'h8D6F0000; // lw   $t7, 0($t3)      (t7 = arr[j])
-
-        // load arr[min_idx]
-        instruction_mem[33] = 32'h000A6080; // sll  $t4, $t2, 2      (t4 = min_idx*4)
-        instruction_mem[34] = 32'h02CC6020; // add  $t4, $s6, $t4    (t4 = base+min_idx*4)
-        instruction_mem[35] = 32'h8D980000; // lw   $t8, 0($t4)      (t8 = arr[min_idx])
-
-        // compare arr[j] < arr[min_idx]
-        instruction_mem[36] = 32'h01F8C82A; // slt  $t9, $t7, $t8
-        instruction_mem[37] = 32'h13200001; // beq  $t9, $zero, +1   -> skip [39]
-
-        // update min_idx = j
-        instruction_mem[38] = 32'h01205020; // add  $t2, $t1, $zero  (min_idx = j)
-
-        // skip_update (39)
-        instruction_mem[39] = 32'h21290001; // addi $t1, $t1, 1      (j++)
-        instruction_mem[40] = 32'h1000FFF3; // beq  $zero,$zero, -13 -> inner_loop [28]
-
-        // ── Do Swap (41) ─────────────────────────────────────────────────
-        // load arr[i]
-        instruction_mem[41] = 32'h00085880; // sll  $t3, $t0, 2      (t3 = i*4)
-        instruction_mem[42] = 32'h02CB5820; // add  $t3, $s6, $t3    (t3 = base+i*4)
-        instruction_mem[43] = 32'h8D6F0000; // lw   $t7, 0($t3)      (t7 = arr[i])
-
-        // load arr[min_idx]
-        instruction_mem[44] = 32'h000A6080; // sll  $t4, $t2, 2      (t4 = min_idx*4)
-        instruction_mem[45] = 32'h02CC6020; // add  $t4, $s6, $t4    (t4 = base+min_idx*4)
-        instruction_mem[46] = 32'h8D980000; // lw   $t8, 0($t4)      (t8 = arr[min_idx])
-
-        // perform swap
-        instruction_mem[47] = 32'hAD780000; // sw   $t8, 0($t3)      (arr[i]       = arr[min_idx])
-        instruction_mem[48] = 32'hAD8F0000; // sw   $t7, 0($t4)      (arr[min_idx] = arr[i])
-
-        instruction_mem[49] = 32'h21080001; // addi $t0, $t0, 1      (i++)
-        instruction_mem[50] = 32'h1000FFE4; // beq  $zero,$zero, -28 -> outer_loop [23]
-
-        // ── Exit + Output (51–71) ─────────────────────────────────────────
-        // Write sorted values sequentially to 0x3FC (simulated output port)
-        instruction_mem[51] = 32'h8EC80000; // lw   $t0, 0($s6)
-        instruction_mem[52] = 32'hAC0803FC; // sw   $t0, 0x3FC($zero)
-        instruction_mem[53] = 32'h8EC80004; // lw   $t0, 4($s6)
-        instruction_mem[54] = 32'hAC0803FC; // sw   $t0, 0x3FC($zero)
-        instruction_mem[55] = 32'h8EC80008; // lw   $t0, 8($s6)
-        instruction_mem[56] = 32'hAC0803FC; // sw   $t0, 0x3FC($zero)
-        instruction_mem[57] = 32'h8EC8000C; // lw   $t0, 12($s6)
-        instruction_mem[58] = 32'hAC0803FC; // sw   $t0, 0x3FC($zero)
-        instruction_mem[59] = 32'h8EC80010; // lw   $t0, 16($s6)
-        instruction_mem[60] = 32'hAC0803FC; // sw   $t0, 0x3FC($zero)
-        instruction_mem[61] = 32'h8EC80014; // lw   $t0, 20($s6)
-        instruction_mem[62] = 32'hAC0803FC; // sw   $t0, 0x3FC($zero)
-        instruction_mem[63] = 32'h8EC80018; // lw   $t0, 24($s6)
-        instruction_mem[64] = 32'hAC0803FC; // sw   $t0, 0x3FC($zero)
-        instruction_mem[65] = 32'h8EC8001C; // lw   $t0, 28($s6)
-        instruction_mem[66] = 32'hAC0803FC; // sw   $t0, 0x3FC($zero)
-        instruction_mem[67] = 32'h8EC80020; // lw   $t0, 32($s6)
-        instruction_mem[68] = 32'hAC0803FC; // sw   $t0, 0x3FC($zero)
-        instruction_mem[69] = 32'h8EC80024; // lw   $t0, 36($s6)
-        instruction_mem[70] = 32'hAC0803FC; // sw   $t0, 0x3FC($zero)
-        */
+        // --- SECOND MULT (Small) ---
+        // This ensures the pipeline clears the high values correctly
+        instruction_mem[6] = 32'h20120002; // addi $s2, $zero, 2
+        instruction_mem[7] = 32'h02520018; // mult $s2, $s2 (2*2 = 4)
+        instruction_mem[8] = 32'h00005012; // mflo $t2 (Expect 4)
+        instruction_mem[9] = 32'h00005810; // mfhi $t3 (Expect 0)
     end
 
     // Word-aligned read: byte address -> word index via bits [9:2]
     always @(*) begin
-        instruction = instruction_mem[address[9:2]]; // BUG FIX: was instr_mem (typo)
+        instruction = instruction_mem[address[9:2]];
     end
 
 endmodule
