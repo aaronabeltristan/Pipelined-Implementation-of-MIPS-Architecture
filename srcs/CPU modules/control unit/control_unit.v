@@ -4,14 +4,14 @@
 
         output reg reg_write,
         output reg mem_write,
-        output reg mem_read,
-        output reg [1:0] reg_dst,    // 2-bit for $rt, $rd, or $31
-        output reg [1:0] alu_src,
-        output reg branch,
-        output reg branchne,
-        output reg jump,
-        output reg [1:0] mem_to_reg, // 2-bit for ALU, MEM, or PC+4
-        output reg [2:0] alu_op      // 3-bit to match datapath_v2
+        output reg mem_read, 
+        output reg [1:0] reg_dst,    // 2-bit for $rt, $rd, or $31 // done
+        output reg [1:0] alu_src, 
+        output reg branch, // done
+        output reg branchne, // done
+        output reg jump, // done
+        output reg [1:0] mem_to_reg, // 2-bit for ALU, MEM, or PC+4 
+        output reg [2:0] alu_op      // 3-bit to match datapath_v2 - done
     );
 
         always @(*) begin

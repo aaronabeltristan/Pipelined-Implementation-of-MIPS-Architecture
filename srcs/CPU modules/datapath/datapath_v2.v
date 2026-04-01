@@ -150,6 +150,10 @@ module datapath_v2 (
     // ALU connections
     wire [31:0] E_alu_result, M_alu_result, W_alu_result;
 
+    // ALU Result MUX Connection
+    wire is_mfhi_mflo;
+    wire [31:0] E_final_result;
+
     // MDU connections
     wire [63:0] E_mdu_result;
     wire [31:0] E_mdu_hi_mux_out, E_mdu_lo_mux_out;
@@ -541,7 +545,16 @@ module datapath_v2 (
         .in1(fwd_ex_src_a),
         .out(E_res_hi)
     );
-    
+
+    // Mux to ex/mem for alu result or hi lo
+    assign is_mfhi_mflo = E_mflo || E_mfhi;
+
+    mux2 #(.WIDTH(32)) alu_result_mux (
+        .sel(is_mfhi_mflo),
+        .in0(E_alu_result),
+        .in1(E_hi_lo),
+        .out(E_final_result)
+    );
 
     // EX/MEM Pipeline Register
     EX_MEM ex_mem (
@@ -562,7 +575,7 @@ module datapath_v2 (
         .ru_ex_lo_write(E_lo_write),
 
         // datapath inputs from execute stage
-        .ex_alu_result(E_alu_result),
+        .ex_alu_result(E_final_result),
         .ex_data2(fwd_ex_src_b),
         .ex_write_reg(E_write_reg),
         .ex_pc_plus4(E_pc_plus4),
