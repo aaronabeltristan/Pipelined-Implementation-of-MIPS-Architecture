@@ -21,7 +21,6 @@ module divider #(parameter WIDTH = 32) (
     reg [WIDTH*2-1:0] combined_reg; 
     reg [5:0] count;
     
-    // Internal Latches for Sign/Op protection
     reg [WIDTH-1:0] dividend_latch, divisor_latch;
     reg signed_op_reg;
     reg quotient_neg;
@@ -33,24 +32,44 @@ module divider #(parameter WIDTH = 32) (
     wire [WIDTH*2-1:0] shifted_reg = {combined_reg[WIDTH*2-2:0], 1'b0};
     wire [WIDTH-1:0]   upper_shifted = shifted_reg[WIDTH*2-1 : WIDTH];
 
+    // Absolute Value for LZC and unsigned calculation
+    wire [WIDTH-1:0] abs_dividend = (signed_op_reg && dividend_latch[WIDTH-1]) ? -dividend_latch : dividend_latch;
+    wire [WIDTH-1:0] abs_divisor  = (signed_op_reg && divisor_latch[WIDTH-1])  ? -divisor_latch  : divisor_latch;
+
+    // --- REFINED 32-BIT LZC LOGIC (Combinational) ---
+    reg [5:0] lzc;
+    always @(*) begin
+        if (abs_dividend == 0) begin
+            lzc = 6'd32;
+        end else begin
+            lzc = 6'd0;
+            // Binary search style priority encoding
+            if (abs_dividend[31:16] == 16'b0) lzc = lzc + 16;
+            if (abs_dividend[31-lzc -: 8] == 8'b0)  lzc = lzc + 8;
+            if (abs_dividend[31-lzc -: 4] == 4'b0)  lzc = lzc + 4;
+            if (abs_dividend[31-lzc -: 2] == 2'b0)  lzc = lzc + 2;
+            if (abs_dividend[31-lzc]      == 1'b0)  lzc = lzc + 1;
+        end
+    end
+
     always @(posedge clk or posedge rst) begin
         if (rst) begin
             state <= IDLE;
             done  <= 1'b0;
             {quotient, remainder, count} <= 0;
+            {dividend_latch, divisor_latch, divisor_reg, combined_reg} <= 0;
         end else begin
             case (state)
                 IDLE: begin
                     done <= 1'b0;
                     if (start) begin
-                        // --- CRITICAL: LATCH UPON START ---
                         dividend_latch <= dividend;
                         divisor_latch  <= divisor;
                         signed_op_reg  <= signed_op;
                         
                         if (divisor == 0) begin
-                            quotient  <= 0;
-                            remainder <= 0;
+                            quotient  <= 32'hFFFFFFFF; 
+                            remainder <= dividend;
                             done      <= 1'b1;
                             state     <= IDLE;
                         end else begin
@@ -60,15 +79,18 @@ module divider #(parameter WIDTH = 32) (
                 end
 
                 PREPARE: begin
-                    // Use the LATCHED values, not the input wires
+                    // Determine signs
                     quotient_neg  <= signed_op_reg && (dividend_latch[WIDTH-1] ^ divisor_latch[WIDTH-1]);
                     remainder_neg <= signed_op_reg && dividend_latch[WIDTH-1];
 
-                    // Load Absolute values from latches
-                    divisor_reg  <= (signed_op_reg && divisor_latch[WIDTH-1])  ? -divisor_latch  : divisor_latch;
-                    combined_reg <= { {WIDTH{1'b0}}, (signed_op_reg && dividend_latch[WIDTH-1]) ? -dividend_latch : dividend_latch };
+                    // Prepare operands
+                    divisor_reg   <= abs_divisor;
                     
-                    count <= 0;
+                    // Load absolute dividend and skip leading zeros using the refined LZC
+                    // This jumps the counter directly to the first significant bit
+                    combined_reg <= { {WIDTH{1'b0}}, abs_dividend } << lzc;
+                    count <= lzc;
+                    
                     state <= CALC;
                 end
 
@@ -86,6 +108,7 @@ module divider #(parameter WIDTH = 32) (
                 end
 
                 FINISH: begin
+                    // Adjust signs for output
                     quotient  <= quotient_neg  ? -combined_reg[WIDTH-1:0]   : combined_reg[WIDTH-1:0];
                     remainder <= remainder_neg ? -combined_reg[WIDTH*2-1:WIDTH] : combined_reg[WIDTH*2-1:WIDTH];
                     done  <= 1'b1;

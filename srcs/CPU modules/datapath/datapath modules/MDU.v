@@ -1,43 +1,38 @@
 module mdu (
-    input          clk,
-    input          rst,
-    input          MUL,
-    input          DIV,
-    input          signed_mode,
-    input  [31:0] rs,
-    input  [31:0] rt,
-    output [63:0] product,
-    output [31:0] quotient,
-    output [31:0] remainder,
-    output busy
+    input           clk,
+    input           rst,
+    input           MUL,
+    input           DIV,
+    input           signed_mode,
+    input  [31:0]   rs,
+    input  [31:0]   rt,
+    output [63:0]   result,
+    output          busy
 );
 
     wire mul_busy, div_busy;
+    wire [63:0] product;
+    wire [31:0] quotient, remainder, mdu_hi_out, mdu_lo_out;
     
-    // busy is the OR of the sub-module busy signals
     assign busy = mul_busy | div_busy;
+    
+    wire start_mul, start_div;
 
-    reg op_running;
-
-    // --- FIX: Remove !busy from these wires ---
-    // This breaks the combinational path.
-    wire can_start_mul = MUL && !op_running;
-    wire can_start_div = DIV && !op_running;
-
-    always @(posedge clk or posedge rst) begin
-        if (rst) begin
-            op_running <= 1'b0;
-        end else if (busy) begin
-            op_running <= 1'b1;
-        end else begin
-            op_running <= 1'b0;
-        end
-    end
+    // FSM to handle start pulse generation
+    MDU_FSM mdu_start_logic (
+        .clk(clk),
+        .rst(rst),
+        .busy(busy),
+        .MUL(MUL),
+        .DIV(DIV),
+        .start_mul(start_mul),
+        .start_div(start_div)
+    );
 
     multiplier Multiplier (
         .clk (clk),
         .rst (rst),
-        .start (can_start_mul),
+        .start (start_mul),
         .is_signed (signed_mode),
         .multiplicand (rs),
         .multiplier (rt),
@@ -48,7 +43,7 @@ module mdu (
     divider Divider (
         .clk (clk),
         .rst (rst),
-        .start (can_start_div),
+        .start (start_div),
         .signed_op (signed_mode),
         .dividend (rs),
         .divisor (rt),
@@ -57,4 +52,30 @@ module mdu (
         .busy(div_busy)
     );
 
+    // Selector: 
+    // 2'b10 (MUL=1, DIV=0) -> Select Multiply Product
+    // 2'b01 (MUL=0, DIV=1) -> Select Divide Result
+    
+    // LO MUX: Holds Quotient or Low 32 bits of Product
+    mux4 #(.WIDTH(32)) lo_mux (
+        .sel({MUL, DIV}), 
+        .in0(32'd0),            // 00: Idle
+        .in1(quotient),         // 01: DIV
+        .in2(product[31:0]),    // 10: MUL (Lower bits)
+        .in3(32'd0),            // 11: Invalid/Both
+        .out(mdu_lo_out)
+    );
+
+    // HI MUX: Holds Remainder or High 32 bits of Product
+    mux4 #(.WIDTH(32)) hi_mux (
+        .sel({MUL, DIV}),
+        .in0(32'd0),            // 00: Idle
+        .in1(remainder),        // 01: DIV
+        .in2(product[63:32]),   // 10: MUL (Upper bits)
+        .in3(32'd0),            // 11: Invalid/Both
+        .out(mdu_hi_out)
+    );
+    
+    assign result = {mdu_hi_out,mdu_lo_out};
+    
 endmodule

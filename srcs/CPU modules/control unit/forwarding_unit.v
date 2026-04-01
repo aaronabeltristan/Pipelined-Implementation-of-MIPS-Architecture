@@ -6,20 +6,28 @@ module forwarding_unit (
     // EX Stage Inputs (for ALU Hazards)
     input [4:0] ex_rs,
     input [4:0] ex_rt,
+    input wire ru_ex_lo_write,
+    input wire ru_ex_hi_write,
 
     // MEM Stage Inputs
     input [4:0] M_write_reg,
     input M_reg_write,
+    input wire ru_mem_lo_write,
+    input wire ru_mem_hi_write,
 
     // WB Stage Inputs
     input [4:0] W_write_reg,
     input W_reg_write,
+    input wire ru_wb_lo_write,
+    input wire ru_wb_hi_write,
 
     // Outputs
     output reg [1:0] E_forward_a,   
     output reg [1:0] E_forward_b,    
     output reg [1:0] D_forward_a, 
-    output reg [1:0] D_forward_b  
+    output reg [1:0] D_forward_b,
+    output reg [1:0] D_forward_hi,
+    output reg [1:0] D_forward_lo  
 );
 
     always @(*) begin
@@ -77,5 +85,28 @@ module forwarding_unit (
             D_forward_b = 2'b01;
         else 
             D_forward_b = 2'b00;
+
+        // --- ID Stage: Forward Hi (Forwarding for mflo and mfhi)
+        /*
+            The logic is when mfhi or mflo is still in the execute, memory, or writeback stage, 
+            forward the result to the hi or lo mux for move from hi or lo to GPR.
+        */
+        if (ru_ex_hi_write)
+            D_forward_hi = 2'b11; // Forward from EX stage result
+        else if (ru_mem_hi_write)
+            D_forward_hi = 2'b10; // Forward from MEM stage result
+        else if (ru_wb_hi_write)
+            D_forward_hi = 2'b01; // Forward from WB stage result
+        else
+            D_forward_hi = 2'b00; // Use value from the HI register file
+
+        if (ru_ex_lo_write)
+            D_forward_lo = 2'b11; // Forward from EX stage result
+        else if (ru_mem_lo_write)
+            D_forward_lo = 2'b10; // Forward from MEM stage result
+        else if (ru_wb_lo_write)
+            D_forward_lo = 2'b01; // Forward from WB stage result
+        else
+            D_forward_lo = 2'b00; // Use value from the LO register file
     end
 endmodule

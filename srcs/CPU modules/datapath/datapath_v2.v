@@ -100,6 +100,11 @@ module datapath_v2 (
     // MTLO and MTHI MUX Connections
     wire [31:0] E_res_lo, E_res_hi;
 
+    // Forwarding Mux for HI and LO mux
+    wire [1:0] D_forward_hi, D_forward_lo;
+    wire [31:0] actual_lo;
+    wire [31:0] actual_hi;
+
     // Forwarding MUX Connections
     wire [31:0] D_src_a, D_src_b;
 
@@ -146,8 +151,8 @@ module datapath_v2 (
     wire [31:0] E_alu_result, M_alu_result, W_alu_result;
 
     // MDU connections
-    wire [63:0] E_mdu_product;
-    wire [31:0] E_mdu_quotient, E_mdu_remainder, E_mdu_hi_mux_out, E_mdu_lo_mux_out;
+    wire [63:0] E_mdu_result;
+    wire [31:0] E_mdu_hi_mux_out, E_mdu_lo_mux_out;
     wire mdu_busy;
 
     
@@ -274,23 +279,33 @@ module datapath_v2 (
     // Move from Hi or Lo MUX
     assign hi_or_lo = {D_mfhi, D_mflo};
     
-    // Look ahead to see if a newer value is currently in the pipeline
-    wire [31:0] fresh_lo =  (E_lo_write) ? E_res_lo : // Just finished calculation
-                            (M_lo_write) ? M_res_lo : // Moving through MEM
-                            (W_lo_write) ? W_res_lo : // Moving through WB
-                            lo_data_out;              // Use the register
+    // D Stage forwarding Hi mux
+    mux4 #(.WIDTH(32)) D_forward_hi_mux (
+        .sel(D_forward_hi),
+        .in0(hi_data_out),
+        .in1(W_res_hi),
+        .in2(M_res_hi),
+        .in3(E_res_hi),
+        .out(actual_hi)
+    );
 
-    wire [31:0] fresh_hi =  (E_hi_write) ? E_res_hi : // Just finished calculation
-                            (M_hi_write) ? M_res_hi : // Moving through MEM
-                            (W_hi_write) ? W_res_hi : // Moving through WB
-                            hi_data_out;              // Use the register
+    // D Stage forwarding lo mux
+    mux4 #(.WIDTH(32)) D_forward_lo_mux (
+        .sel(D_forward_lo),
+        .in0(lo_data_out),
+        .in1(W_res_lo),
+        .in2(M_res_lo),
+        .in3(E_res_lo),
+        .out(actual_lo)
+    );
+
 
     // Use fresh_lo in your D_HI_LO_mux
     mux4 #(.WIDTH(32)) D_HI_LO_mux (
         .sel(hi_or_lo),
         .in0(32'd0),
-        .in1(fresh_lo), 
-        .in2(fresh_hi),
+        .in1(actual_lo), 
+        .in2(actual_hi),
         .in3(32'd0),
         .out(D_hi_lo)
     );
@@ -507,35 +522,14 @@ module datapath_v2 (
         .signed_mode(E_is_signed),
         .rs(fwd_ex_src_a),
         .rt(alu_src_b),
-        .product(E_mdu_product),
-        .quotient(E_mdu_quotient),
-        .remainder(E_mdu_remainder),
+        .result(E_mdu_result),
         .busy(mdu_busy)
-    );
-
-    // MUX for placing result in lo 
-    mux4 #(.WIDTH(32)) lo_mux (
-        .sel({E_mul,E_div}),
-        .in0(32'd0),
-        .in1(E_mdu_quotient),
-        .in2(E_mdu_product[31:0]),
-        .in3(32'd0),
-        .out(E_mdu_lo_mux_out)
-    );
-    // MUX for placing result in hi
-    mux4 #(.WIDTH(32)) hi_mux (
-        .sel({E_mul,E_div}),
-        .in0(32'd0),
-        .in1(E_mdu_remainder),
-        .in2(E_mdu_product[63:32]),
-        .in3(32'd0),
-        .out(E_mdu_hi_mux_out)
     );
 
     // Result MUX for MTLO
     mux2 #(.WIDTH(32)) res_lo_mux (
         .sel(E_mtlo),
-        .in0(E_mdu_lo_mux_out),
+        .in0(E_mdu_result[31:0]),
         .in1(fwd_ex_src_a),
         .out(E_res_lo)
     );
@@ -543,7 +537,7 @@ module datapath_v2 (
     // Result MUX for MTHI
     mux2 #(.WIDTH(32)) res_hi_mux (
         .sel(E_mthi),
-        .in0(E_mdu_hi_mux_out),
+        .in0(E_mdu_result[63:32]),
         .in1(fwd_ex_src_a),
         .out(E_res_hi)
     );
@@ -655,18 +649,37 @@ module datapath_v2 (
     );  
     
 
-    // Forwarding Unit for Branch and Load-ALU Hazards
+    // Forwarding Unit for GPR, Branch, and HI/LO Hazards
     forwarding_unit fwd_unit (
-        .id_rs(D_rs), .id_rt(D_rt),
-        .ex_rs(E_rs), .ex_rt(E_rt),
+        // ID Stage (Branch/JR)
+        .id_rs(D_rs), 
+        .id_rt(D_rt),
+        
+        // EX Stage (ALU Inputs)
+        .ex_rs(E_rs), 
+        .ex_rt(E_rt),
+        .ru_ex_hi_write(E_hi_write),
+        .ru_ex_lo_write(E_lo_write),
+
+        // MEM Stage (Forwarding Source 1)
         .M_write_reg(M_write_reg),
         .M_reg_write(M_reg_write),
+        .ru_mem_hi_write(M_hi_write),
+        .ru_mem_lo_write(M_lo_write),
+
+        // WB Stage (Forwarding Source 2)
         .W_write_reg(W_write_reg),
         .W_reg_write(W_reg_write),
+        .ru_wb_hi_write(W_hi_write),
+        .ru_wb_lo_write(W_lo_write),
+
+        // Selector Outputs
+        .E_forward_a(E_forward_a),
+        .E_forward_b(E_forward_b),
         .D_forward_a(D_forward_a),
         .D_forward_b(D_forward_b),
-        .E_forward_a(E_forward_a),
-        .E_forward_b(E_forward_b)
+        .D_forward_hi(D_forward_hi), 
+        .D_forward_lo(D_forward_lo) 
     );
 
 
