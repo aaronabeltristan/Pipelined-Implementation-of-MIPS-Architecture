@@ -1,6 +1,6 @@
 module multiplier(
     input clk,
-    input rst,          // Added rst for safety
+    input rst,
     input start,
     input is_signed,
     input [31:0] multiplicand,
@@ -11,43 +11,48 @@ module multiplier(
     
     reg signed [32:0] MD_reg; 
     reg        [32:0] MR_reg;
-    
-    // --- FIXED BUSY LOGIC ---
     reg state; 
-    // State 0: Idle
-    // State 1: Operands latched, Tree calculating, done
-
+    
+    wire [63:0] final_sum;
+    wire [63:0] final_carry;
+    
+    // --- CONSOLIDATED STATE MACHINE & REGISTER LOGIC ---
     always @(posedge clk or posedge rst) begin
         if (rst) begin
             state <= 1'b0;
             product <= 64'd0;
+            MD_reg <= 33'd0;
+            MR_reg <= 33'd0;
         end else begin
             case (state)
-                1'b0: if (start) state <= 1'b1; // Move to calc
-                1'b1: state <= 1'b0;            // Done in one cycle
+                1'b0: begin
+                    if (start) begin
+                        state <= 1'b1;
+                        // Latch operands here (Single Driver)
+                        if (is_signed) begin
+                            MD_reg <= {multiplicand[31], multiplicand};
+                            MR_reg <= {multiplier[31], multiplier};
+                        end else begin
+                            MD_reg <= {1'b0, multiplicand};
+                            MR_reg <= {1'b0, multiplier};
+                        end
+                    end
+                end
+                
+                1'b1: begin
+                    state <= 1'b0; 
+                    // Wallace Tree result is ready after 1 cycle of propagation
+                    product <= final_sum + final_carry; 
+                end
+                
                 default: state <= 1'b0;
             endcase
         end
     end
 
-    // Busy is high as long as we are not in Idle
     assign busy = (start || state == 1'b1);
-
-    // --- OPERAND LATCHING ---
-    // Only latch when we FIRST see start and are not already busy
-    always @(posedge clk) begin
-        if (start && state == 2'b00) begin
-            if (is_signed) begin
-                MD_reg <= {multiplicand[31], multiplicand};
-                MR_reg <= {multiplier[31], multiplier};
-            end else begin
-                MD_reg <= {1'b0, multiplicand};
-                MR_reg <= {1'b0, multiplier};
-            end   
-        end
-    end
     
-    wire signed [63:0] raw_pp [0:16]; // Changed to 16 to hold exactly 17 rows (0 to 16)
+    wire signed [63:0] raw_pp [0:16]; // 17 rows (0 to 16)
     // Manual Window Mapping
     booth_encoder_radix4 M0  (MD_reg, {MR_reg[1],  MR_reg[0],  1'b0},       raw_pp[0]);
     booth_encoder_radix4 M1  (MD_reg, {MR_reg[3],  MR_reg[2],  MR_reg[1]},  raw_pp[1]);
@@ -124,15 +129,6 @@ module multiplier(
     assign s5_pp[2] = s4_pp[3]; // Just passes straight down
 
     // Stage 6: 3 rows -> 2 rows (1 group of 3)
-    wire [63:0] final_sum;
-    wire [63:0] final_carry;
     compressor_3to2 stg6_C0 (s5_pp[0], s5_pp[1], s5_pp[2], final_sum, final_carry);
-
-    // --- PRODUCT REGISTRATION ---
-    always @(posedge clk) begin
-        // The product is ready when moving from state 1 to state 2
-        if (state == 1'b1) begin
-            product <= final_sum + final_carry; 
-        end
-        end
+    
 endmodule

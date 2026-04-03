@@ -105,6 +105,7 @@ module R_TYPE_Controller (
             end
             3'b011:  alu_ctrl = I_TYPE_AND;        // ANDI
             3'b100:  alu_ctrl = I_TYPE_OR;         // ORI
+            
             default: alu_ctrl = 4'b0000;
         endcase
     end

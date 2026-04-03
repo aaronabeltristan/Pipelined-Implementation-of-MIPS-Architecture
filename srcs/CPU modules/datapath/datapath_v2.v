@@ -518,17 +518,30 @@ module datapath_v2 (
     );
 
     // MDU
-    mdu mdu_unit (
+    // mdu mdu_unit (
+    //     .clk(clk),
+    //     .rst(rst),
+    //     .MUL(E_mul),
+    //     .DIV(E_div),
+    //     .signed_mode(E_is_signed),
+    //     .rs(fwd_ex_src_a),
+    //     .rt(alu_src_b),
+    //     .result(E_mdu_result),
+    //     .busy(mdu_busy)
+    // );
+    
+    MDU_v2 mdu_unit (
         .clk(clk),
         .rst(rst),
-        .MUL(E_mul),
-        .DIV(E_div),
+        .start_mul(E_mul),
+        .start_div(E_div),
         .signed_mode(E_is_signed),
         .rs(fwd_ex_src_a),
         .rt(alu_src_b),
         .result(E_mdu_result),
         .busy(mdu_busy)
     );
+    
 
     // Result MUX for MTLO
     mux2 #(.WIDTH(32)) res_lo_mux (
@@ -707,7 +720,8 @@ module datapath_v2 (
         .E_reg_write(E_reg_write),
         .M_write_reg(M_write_reg),
         .M_mem_read(M_mem_read),
-        .branch_taken_D(branch_in_decode),
+        .branch_in_decode(branch_in_decode),
+        .jr_in_decode(jr_taken),
 
         // MDU
         .mdu_busy(mdu_busy),
