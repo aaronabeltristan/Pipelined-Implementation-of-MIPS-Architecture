@@ -11,14 +11,11 @@ module instruction_memory (
         for (i = 0; i < 256; i = i + 1)
             instruction_mem[i] = 32'h00000000;
 
-        // ============================================================
-        // TEST SUITE: LOADED FROM IMAGE HEX
-        // Functionality: Likely Recursive Factorial ($a0 = 6)
-        // ============================================================
+        // Functionality: Recursive Factorial ($a0 = 20)
         
         // --- Main Program ---
-        instruction_mem[0]  = 32'h20040006; // addi $a0, $zero, 6   (Set input n=6)
-        instruction_mem[1]  = 32'h201d00fc; // addi $sp, $zero, 252 (Initialize Stack Pointer)
+        instruction_mem[0]  = 32'h2004000C; // addi $a0, $zero, 12  (Set input n=6)
+        instruction_mem[1]  = 32'h201d0190; // addi $sp, $zero, 400 (Initialize Stack Pointer, word address 100 )
         instruction_mem[2]  = 32'h0c000006; // jal  address 0x18    (Jump to function)
         instruction_mem[3]  = 32'hac020080; // sw   $v0, 128($zero) (Store result)
         instruction_mem[4]  = 32'hac030084; // sw   $v1, 132($zero) (Store result hi)
