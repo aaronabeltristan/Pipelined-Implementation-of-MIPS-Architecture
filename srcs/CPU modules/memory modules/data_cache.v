@@ -29,7 +29,7 @@ module data_cache (
     input  wire        cpu_mem_write,
     output reg  [31:0] cpu_rdata,
     output wire        stall,
-    output reg  [31:0] bus_addr,
+    output wire [31:0] bus_addr,
     output wire [31:0] bus_wdata,
     output wire        bus_we,
     output wire        bus_re,
@@ -46,8 +46,7 @@ module data_cache (
     wire [1:0]  word_select = cpu_addr[3:2];
 
     wire is_uncached = (cpu_addr >= 32'h0000_4000);
-
-    wire hit = !is_uncached && valid_bits[index] && (cache_tags[index] == tag);
+    wire hit         = !is_uncached && valid_bits[index] && (cache_tags[index] == tag);
 
     reg       is_refilling;
     reg [2:0] refill_cnt;
@@ -65,24 +64,12 @@ module data_cache (
 
     assign bus_wdata = cpu_wdata;
     assign bus_we    = cpu_mem_write;
+    assign bus_re    = (cpu_mem_read && !hit && !is_uncached)
+                     || (cpu_mem_read &&  is_uncached);
 
-    assign bus_re = (cpu_mem_read && !hit && !is_uncached)
-                 || (cpu_mem_read &&  is_uncached);
-
-    always @(*) begin
-        if (is_refilling)
-            bus_addr = {miss_addr[31:4], refill_cnt[1:0], 2'b00};
-        else if (is_uncached)
-            bus_addr = cpu_addr;
-        else
-            bus_addr = is_refilling ? {miss_addr[31:4], refill_cnt[1:0], 2'b00}
-                       : {cpu_addr[31:4], 4'b0000};
-    end
-
-    always @(posedge clk) begin
-        if (cpu_mem_write && hit)
-            cache_data[index][word_select] <= cpu_wdata;
-    end
+    assign bus_addr = is_refilling
+                     ? {miss_addr[31:4], refill_cnt[1:0], 2'b00}
+                     : (is_uncached ? cpu_addr : {cpu_addr[31:4], 4'b0000});
 
     always @(posedge clk) begin
         if (rst) begin
@@ -90,10 +77,12 @@ module data_cache (
             refill_cnt   <= 3'd0;
             is_refilling <= 1'b0;
         end
+        if (cpu_mem_write && hit) begin
+            cache_data[index][word_select] <= cpu_wdata;
+        end
         else if ((read_miss || write_miss) && !is_refilling) begin
             is_refilling <= 1'b1;
             refill_cnt   <= 3'd0;
-
             miss_addr  <= cpu_addr;
             miss_tag   <= tag;
             miss_index <= index;
