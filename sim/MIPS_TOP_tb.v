@@ -20,8 +20,8 @@ module MIPS_TOP_tb;
     initial begin
         // Initialize reset
         rst = 1;
-        input_port = 32'hAEAEAEAE;
-        #20; // Hold reset for 20ns
+        input_port = 32'hDEAD_BEEF;
+        #10; // Hold reset for 10ns
         rst = 0;
 
         // Wait for some time to let the CPU execute instructions

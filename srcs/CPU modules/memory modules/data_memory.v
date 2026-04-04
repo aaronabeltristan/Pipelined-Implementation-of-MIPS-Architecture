@@ -1,4 +1,6 @@
-module data_memory (
+
+
+module data_memory ( 
     input wire clk,
 
     // Memory interface

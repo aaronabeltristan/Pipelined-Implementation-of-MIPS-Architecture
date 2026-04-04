@@ -30,6 +30,8 @@
 module datapath_v2 (
     input wire clk,
     input wire rst,
+    input wire icache_stall,
+    input wire dcache_stall,
 
     // from control unit
     input wire cu_in_reg_write,
@@ -131,6 +133,7 @@ module datapath_v2 (
     // ID-EX Wire Connections
     wire E_mem_read;
     wire E_mem_write;
+    wire E_bubble;
     wire E_stall;
     wire [1:0] E_alu_src;
     wire [1:0] E_mem_to_reg;
@@ -161,6 +164,7 @@ module datapath_v2 (
 
     
     // EX-MEM stage Connections
+    wire M_stall;
     wire [1:0] M_mem_to_reg;
     wire [31:0] M_pc_plus4;
     wire M_hi_write, M_lo_write, M_mflo, M_mfhi;
@@ -180,7 +184,6 @@ module datapath_v2 (
     wire [31:0] fwd_ex_src_a, fwd_ex_src_b;
 
     // Hazard Detection Wires
-    wire id_ex_bubble;
     wire branch_in_decode;
     assign branch_in_decode = cu_in_branch || cu_in_branchne;
 
@@ -340,7 +343,7 @@ module datapath_v2 (
         .in0(D_rt),
         .in1(D_rd),
         .in2(5'd31),
-        .in3(32'd0),
+        .in3(5'd0),
         .out(D_write_reg)
     );
 
@@ -408,7 +411,7 @@ module datapath_v2 (
     ID_EX id_ex (
         .clk(clk),
         .rst(rst),
-        .id_ex_bubble(id_ex_bubble), // load-use hazard correction
+        .id_ex_bubble(E_bubble), // load-use hazard correction
         .id_ex_stall(E_stall),
 
         // 5 control signals from decode stage
@@ -574,6 +577,7 @@ module datapath_v2 (
         .clk(clk),
         .rst(rst),
         .ex_mem_bubble(E_stall),
+        .ex_mem_stall(M_stall),
 
         // control signals from execute stage
         .cu_ex_mem_read(E_mem_read),
@@ -719,12 +723,17 @@ module datapath_v2 (
         .E_mem_read(E_mem_read),
         .E_reg_write(E_reg_write),
         .M_write_reg(M_write_reg),
+        .M_reg_write(M_reg_write),
         .M_mem_read(M_mem_read),
         .branch_in_decode(branch_in_decode),
         .jr_in_decode(jr_taken),
 
         // MDU
         .mdu_busy(mdu_busy),
+
+        // Cache 
+        .icache_stall(icache_stall),
+        .dcache_stall(dcache_stall),
 
         // HI/LO hazard signals
         .D_mflo(D_mflo),
@@ -737,12 +746,13 @@ module datapath_v2 (
         .M_lo_write(M_lo_write),
         .W_hi_write(W_hi_write),
         .W_lo_write(W_lo_write),
-
+    
         // outputs
         .pc_write(F_stall),
         .if_id_write(D_stall),
         .id_ex_stall(E_stall),
-        .id_ex_bubble(id_ex_bubble)
+        .id_ex_bubble(E_bubble),
+        .ex_mem_stall(M_stall)
     );
     
     

@@ -2,16 +2,20 @@ module MIPS_CPU (
     input clk,
     input rst,
     
-    // Instruction Memory Interface
+    // Instruction Cache Interface
     output [31:0] instr_address,
     input  [31:0] instr_data,
 
-    // Data Memory Interface
+    // Data Cache Interface
     output [31:0] data_address,
     output [31:0] data_write_data,
     output        data_mem_write,
     output        data_mem_read,
-    input  [31:0] data_read_data
+    input  [31:0] data_read_data,
+
+    // Cache Stalls
+    input icache_stall,
+    input dcache_stall
 );
 
     // Control Wires
@@ -30,7 +34,9 @@ module MIPS_CPU (
     datapath_v2 cpu_datapath (
         .clk(clk),
         .rst(rst),
-        
+        .icache_stall(icache_stall),
+        .dcache_stall(dcache_stall),
+
         // control signals from control unit
         .cu_in_reg_write(reg_write), 
         .cu_in_mem_write(mem_write), 
