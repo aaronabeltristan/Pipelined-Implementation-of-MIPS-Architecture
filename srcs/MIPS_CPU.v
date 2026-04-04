@@ -1,3 +1,49 @@
+// MIPS_CPU
+// This module represents a pipelined MIPS CPU integrating the datapath and control unit
+// It connects to instruction and data caches and handles stalls from caches
+
+// Clock and Reset
+// clk - system clock
+// rst - synchronous reset
+
+// Instruction Cache Interface
+// instr_address - address sent to instruction memory
+// instr_data - instruction data fetched from instruction memory
+// icache_stall - stall signal from instruction cache
+
+// Data Cache Interface
+// data_address - address sent to data memory
+// data_write_data - data to write to memory
+// data_mem_write - memory write enable
+// data_mem_read - memory read enable
+// data_read_data - data read from memory
+// dcache_stall - stall signal from data cache
+
+// Control Wires
+// reg_write - enable write to register file
+// mem_write - enable write to memory
+// mem_read - enable read from memory
+// branch - branch if equal
+// branchne - branch if not equal
+// jump - jump instruction
+// reg_dst - select destination register for writeback
+// mem_to_reg - select data to write back to register
+// alu_src - select ALU operand B
+// alu_op - ALU operation code
+
+// Feedback Wires from Datapath to Control
+// opcode - instruction opcode from decode stage
+// funct - instruction function field from decode stage
+
+// Datapath Instance
+// cpu_datapath - instance of datapath_v2
+// handles instruction fetch, decode, execute, memory, writeback stages
+// handles forwarding, hazards, HI/LO registers, multiply/divide operations
+
+// Control Unit Instance
+// cpu_control - instance of control_unit
+// generates control signals based on opcode and funct fields from the datapath
+
 module MIPS_CPU (
     input clk,
     input rst,

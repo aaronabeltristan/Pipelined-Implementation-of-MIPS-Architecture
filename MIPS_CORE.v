@@ -1,3 +1,46 @@
+// MIPS_CORE
+// This module integrates the MIPS CPU with instruction and data caches
+// It also interfaces with a dual-port RAM (DPRAM) system for memory access
+
+// Clock and Reset
+// clk - system clock
+// rst - synchronous reset
+
+// DPRAM Interface - PORT A (Instruction Memory)
+// portA_rdata - data read from instruction memory
+// portA_address - address sent to instruction memory
+
+// DPRAM Interface - PORT B (Data Memory / Bus Interface)
+// portB_rdata - data read from data memory or bus
+// bus_rdy - indicates data bus ready
+// bus_addr - address for memory or bus transactions
+// bus_wdata - data to write to memory or bus
+// bus_we - write enable for bus
+// bus_re - read enable for bus
+
+// Internal CPU-Memory Wires
+// instr_address - instruction fetch address from CPU
+// instruction - instruction fetched to CPU
+// data_address - data memory address from CPU
+// data_write_data - data to write to memory
+// data_mem_write - memory write enable signal from CPU
+// data_mem_read - memory read enable signal from CPU
+// data_read_data - data read from memory to CPU
+// icache_stall - instruction cache stall signal
+// dcache_stall - data cache stall signal
+
+// CPU Instance
+// CPU - MIPS_CPU instance
+// Connects to instruction cache (IF stage) and data cache (MEM stage)
+
+// Instruction Cache Instance
+// instr_cache - caches instructions fetched by CPU
+// Interfaces with CPU IF stage and DPRAM PORT A
+
+// Data Cache Instance
+// data_cache - caches data accesses from CPU MEM stage
+// Interfaces with CPU MEM stage and DPRAM PORT B / external bus
+
 module MIPS_CORE (
     input wire clk,
     input wire rst,
@@ -18,7 +61,6 @@ module MIPS_CORE (
 
     // Wires for connecting CPU and Memory
     wire [31:0] instr_address;
-    wire [31:0] instr_data;
     wire [31:0] data_address;
     wire [31:0] data_write_data;
     wire data_mem_write, data_mem_read;

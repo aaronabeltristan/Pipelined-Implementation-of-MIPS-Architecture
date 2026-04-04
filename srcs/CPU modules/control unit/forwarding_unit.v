@@ -1,3 +1,61 @@
+// forwarding_unit
+// This module handles data hazard resolution in a pipelined CPU
+// It generates forwarding control signals to avoid stalls by bypassing data
+// from later pipeline stages to earlier stages when needed
+
+// ID Stage Inputs
+// id_rs - source register rs in decode stage
+// id_rt - source register rt in decode stage
+// Used for branch comparison and jump register instructions
+
+// EX Stage Inputs
+// ex_rs - source register rs in execute stage
+// ex_rt - source register rt in execute stage
+// ru_ex_lo_write - indicates LO register will be written in EX stage
+// ru_ex_hi_write - indicates HI register will be written in EX stage
+
+// MEM Stage Inputs
+// M_write_reg - destination register in memory stage
+// M_reg_write - register write enable in memory stage
+// ru_mem_lo_write - indicates LO register will be written in MEM stage
+// ru_mem_hi_write - indicates HI register will be written in MEM stage
+
+// WB Stage Inputs
+// W_write_reg - destination register in writeback stage
+// W_reg_write - register write enable in writeback stage
+// ru_wb_lo_write - indicates LO register will be written in WB stage
+// ru_wb_hi_write - indicates HI register will be written in WB stage
+
+// Outputs
+// E_forward_a - forwarding control for ALU input A in execute stage
+// E_forward_b - forwarding control for ALU input B in execute stage
+// D_forward_a - forwarding control for source A in decode stage
+// D_forward_b - forwarding control for source B in decode stage
+// D_forward_hi - forwarding control for HI register in decode stage
+// D_forward_lo - forwarding control for LO register in decode stage
+
+// Forwarding Logic Overview
+// The unit checks if a needed register value is being produced in a later stage
+// If so, it forwards that value instead of waiting for writeback
+
+// EX Stage Forwarding
+// Priority is given to MEM stage over WB stage
+// 00 means no forwarding
+// 01 means forward from WB stage
+// 10 means forward from MEM stage
+
+// ID Stage Forwarding
+// Used mainly for branch comparisons and jump register instructions
+// Allows early resolution of control flow decisions
+
+// HI and LO Forwarding
+// Handles hazards for special registers used in multiply and divide operations
+// 00 means use stored HI or LO value
+// 01 means forward from WB stage
+// 10 means forward from MEM stage
+// 11 means forward from EX stage
+// Priority is EX then MEM then WB
+
 module forwarding_unit (
     // ID Stage Inputs (for Branch Hazards)
     input [4:0] id_rs,

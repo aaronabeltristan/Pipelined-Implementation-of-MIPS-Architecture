@@ -1,31 +1,115 @@
-/*
-    DATAPATH V2 CURRENT STATUS:
-    1. STAGE: FETCH (F)
-        - Program Counter logic with stall capability (pc_write/F_stall).
-        - PC incrementer (PC + 4).
-        - Next PC selection logic handling: Sequential -> Branch -> Jump -> Jump Register.
-    
-    2. STAGE: DECODE (D)
-        - IF/ID Pipeline Register with Synchronous Flush and Stall (D_stall).
-        - Full Instruction Parsing and Register File access.
-        - Early Branch Resolution & Jump Target Calculation.
-        - Decode-Stage Forwarding (D_fwd_a/b) for the Branch Comparator and JR.
+// datapath_v2
+// This module represents the main datapath of a pipelined MIPS CPU
+// It integrates the instruction fetch, decode, execute, memory, and writeback stages
+// It handles forwarding, hazards, HI/LO registers, multiply/divide operations, and memory access
 
-    3. STAGE: EXECUTE (EX)
-        - ID/EX Pipeline Register with "Bubble" (Flush) capability for Hazards.
-        - ALU with support for R-type, I-type, and Shifts.
-        - Execute-Stage Forwarding (E_fwd_a/b) from MEM and WB stages.
+// Clock and Reset
+// clk - system clock
+// rst - synchronous reset
 
-    4. STAGES: MEMORY (MEM) & WRITE-BACK (WB)
-        - EX/MEM and MEM/WB Pipeline Registers.
-        - Data Memory interface (M_read_mem_data, M_data_addr, etc.).
-        - Final WB Mux for selecting ALU result, Memory data, or PC+4 (Link).
+// Pipeline Stall Inputs
+// icache_stall - stall signal from instruction cache
+// dcache_stall - stall signal from data cache
 
-    5. CONTROL & HAZARDS:
-        - Forwarding Unit: Handles EX-EX, MEM-EX, and WB-EX/ID data hazards.
-        - Hazard Detection Unit: Manages Load-Use and Branch-ALU stalls via 
-          F_stall, D_stall, and id_ex_bubble.
-*/
+// Control Signals from Control Unit
+// cu_in_reg_write - write to register file
+// cu_in_mem_write - write to memory
+// cu_in_mem_read - read from memory
+// cu_in_branch - branch if equal
+// cu_in_branchne - branch if not equal
+// cu_in_jump - jump instruction
+// cu_in_alu_src - select ALU source (register or immediate)
+// cu_in_reg_dst - select destination register for writeback
+// cu_in_mem_to_reg - select data to write back to register file
+// cu_in_alu_op - ALU operation code
+
+// Outputs to Control Unit
+// D_opcode - opcode of current instruction in decode stage
+// D_funct - function field of current instruction in decode stage
+
+// Instruction Bus
+// F_instruction - instruction fetched from instruction memory
+// F_instruction_addr - program counter address of fetched instruction
+
+// Data Bus
+// M_read_mem_data - data read from memory
+// M_data_addr - address to access in memory
+// M_write_mem_data - data to write to memory
+// M_mem_write - memory write enable
+// M_mem_read - memory read enable
+
+// Program Counter and Next PC Logic
+// F_pc_plus4 - PC + 4
+// branch_target_addr - calculated branch target address
+// jump_target_addr - calculated jump target address
+// branch_mux_out - output of branch selection mux
+// jump_mux_out - output of jump selection mux
+// next_pc_addr - next value of PC
+// branch_taken - indicates a branch is taken
+// jump_taken - indicates a jump instruction is taken
+// jr_taken_safe - indicates a JR instruction is taken
+// F_stall - stall signal to program counter
+
+// IF/ID Pipeline Registers
+// D_pc_plus4 - PC + 4 value stored in decode stage
+// D_instruction - instruction stored in decode stage
+// D_signedimm - sign extended immediate
+// D_zeroimm - zero extended immediate
+// D_upperimm - upper immediate for LUI
+// D_addr26 - 26-bit address for jump instructions
+// D_imm16 - 16-bit immediate
+// D_shamt - shift amount
+// D_rs, D_rt, D_rd - source and destination register indices
+
+// Register File
+// read_data_a, read_data_b - data read from register file
+// write_data - data to write to register file
+// W_reg_write - write enable from writeback stage
+// W_write_reg - destination register in writeback stage
+
+// HI and LO Registers
+// hi_data_out, lo_data_out - outputs from HI and LO registers
+// W_hi_write, W_lo_write - write enable for HI and LO
+// W_res_hi, W_res_lo - data to write to HI and LO
+// D_hi_lo, E_hi_lo, M_hi_lo, W_hi_lo - selected HI/LO value across stages
+// D_forward_hi, D_forward_lo - forwarding select for HI and LO
+// actual_hi, actual_lo - final forwarded HI/LO values
+
+// Forwarding for GPR and ALU
+// D_src_a, D_src_b - final decoded source operands after forwarding
+// E_src_a, E_src_b - execute stage source operands
+// fwd_ex_src_a, fwd_ex_src_b - forwarded ALU inputs
+// E_alu_result, M_alu_result, W_alu_result - results at different stages
+// E_final_result - final ALU or HI/LO result after selection
+
+// ALU and MDU
+// alu_src_b - ALU source B after selection
+// E_mdu_result - result of multiply/divide unit
+// mdu_busy - indicates MDU is busy
+
+// Branch and Jump Calculation
+// branch_offset - branch immediate shifted by 2
+// pc_upper4 - upper 4 bits of PC for jump calculation
+// jump_target_addr - calculated jump address
+// branch_target_addr - calculated branch address
+// is_zero - comparator output for branch equality
+
+// Pipeline Registers
+// IF_ID - stores instruction and PC+4 from fetch to decode
+// ID_EX - stores control signals and operands from decode to execute
+// EX_MEM - stores control signals and results from execute to memory
+// MEM_WB - stores control signals and results from memory to writeback
+
+// Multiplexer Selections
+// hi_or_lo - select HI or LO for move instructions
+// reg_dst_mux - select destination register for writeback
+// alu_src_b_mux - select ALU operand B
+// alu_result_mux - select between ALU result or HI/LO
+// mem_to_reg_mux - select data to write back to register
+
+// Hazard Detection and Forwarding
+// forwarding_unit - generates forwarding signals for GPR and HI/LO
+// hazard_detection_unit - generates stall and bubble signals for hazards
 
 module datapath_v2 (
     input wire clk,
@@ -159,7 +243,6 @@ module datapath_v2 (
 
     // MDU connections
     wire [63:0] E_mdu_result;
-    wire [31:0] E_mdu_hi_mux_out, E_mdu_lo_mux_out;
     wire mdu_busy;
 
     
